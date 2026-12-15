@@ -4,24 +4,6 @@ A Cloud Security news digest AI automated pipeline that creates a daily notifica
 # Architecture 
 
 ```
-
-EventBridge Scheduler (daily, Europe/London time)
-        │
-        ▼
-Lambda (Python)
-  1. Fetch news from RSS feeds              ← Lambda gets the news
-  2. Remove already-sent stories
-  3. Amazon Bedrock (Claude)                ← summarizes and sorts into the 3 categories
-                                              + writes a short audio script
-  4. ElevenLabs text to speech (optional)   ← MP3, skipped if out of credits or it fails
-  5. Amazon SES                             ← sends email (+ MP3 if available)
-  6. Amazon S3                              ← saves .md (+ .mp3) under 2026-12-December/
-        │
-        ▼
-Your personal email
-
-S3 lifecycle: Standard → Glacier Instant Retrieval after 30 days
-
                          ┌──────────────────────────────┐
                          │  EventBridge Scheduler       │
                          │  (daily, 07:00 your time)    │

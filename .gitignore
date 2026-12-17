@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.env
+.env.*
+*.mp3
+path/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+terraform/build/
+output/

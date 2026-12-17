@@ -1,97 +1,153 @@
-# Security03-NewsPro
-A Cloud Security news digest AI automated pipeline that creates a daily notification of cloud security news 
+# Security03-NewsPro : Industry Intelligence System
+An automated AI pipeline that emails me a daily digest of cloud security news.
 
-# Architecture 
+# Architecture
 
 ```
                          ┌──────────────────────────────┐
                          │  EventBridge Scheduler       │
-                         │  (daily, 07:00 your time)    │
+                         │  (daily, 07:00 London time)  │
                          └──────────────┬───────────────┘
                                         │ triggers
                                         ▼
-┌────────────────┐   1. get key  ┌────────────────────────────────────┐
-│ SSM Parameter  │◄──────────────│           AWS Lambda (Python)      │
+┌────────────────┐  get key      ┌────────────────────────────────────┐
+│ SSM Parameter  │◄──────────────│        AWS Lambda (Python)         │
 │ Store          │               │                                    │
 │ (ElevenLabs    │               │  fetch_feeds()   ──────────────────┼──► RSS feeds (internet)
 │  API key)      │               │  filter_seen()   ──────────────────┼──► Remove already-sent stories
-└────────────────┘               │                                    │
-                                 │  summarize()     ──────────────────┼──► Amazon Bedrock (Claude)
-                                 │  text_to_speech()──────────────────┼──► ElevenLabs text to speech (optional)
+└────────────────┘               │  pick_stories()  ──────────────────┼──► Amazon Nova 2 Lite (Bedrock)
+                                 │  summarize()     ──────────────────┼──► Amazon Nova 2 Lite (Bedrock)
+                                 │  text_to_speech()──────────────────┼──► ElevenLabs (optional)
                                  │                                    │
                                  │  send_email()    ──┐               │
-                                 │  save_digest()   ──┼──┐            │
+                                 │  mark_seen()     ──┼──┐            │
+                                 │  save_digest()   ──┼──┤            │
                                  └───────────┬────────┼──┼────────────┘
                                              │        │  │
-                                  logs auto  │        │  │
+                                       logs  │        │  │
                                              ▼        ▼  ▼
                               ┌──────────────┐ ┌───────┐ ┌─────────────────────────────┐
                               │ CloudWatch   │ │  SES  │ │ S3 bucket                   │
                               │ Logs + alarm │ └───┬───┘ │  digests/2026/12-december/  │
-                              └──────┬───────┘     │     │  index/2026-12.json         │
-                                     │ on error    ▼     │  state/seen.json            │
-                                     ▼          Your     └──────┬───────────────┬──────┘
-                                   SNS ──►    personal          │ after 30 days 
-                                   email      email             ▼               
-                                                         Glacier Instant Retrieval 
-                                                                        
+                              └──────────────┘     │     │  state/seen.json            │
+                                                   ▼     └──────────────┬──────────────┘
+                                         My personal email              │ after 30 days
+                                     (sent from my own domain)          ▼
+                                                            Glacier Instant Retrieval
 
-  Behind the scenes:  Terraform builds all of it  ·  GitHub Actions tests + deploys  ·  IAM controls who can touch what
+  Behind the scenes:  Terraform builds all of it  ·  IAM controls who can touch what
 ```
 
-### Notes
-- EventBridge Scheduler triggers the Lambda daily at 07:00 Europe/London time
-- Lambda gets the ElevenLabs API key from SSM Parameter Store
-- Fetches news from RSS feeds
+### How it works
+- EventBridge Scheduler starts the Lambda every day at 07:00 Europe/London time
+- Fetches the 10 newest stories from each RSS feed in `lambda/feeds.yaml`. A feed that fails is skipped, so the rest still run
 - Filters out stories already sent (tracked in `state/seen.json` in S3)
-- Calls Claude through Amazon Bedrock to sort the news into 3 categories (important developments, emerging opportunities, changes in the industry), summarize it with links to read more, and write a short audio script. Access uses the Lambda's IAM role, so there is no API key to store
-- Sends the audio script to ElevenLabs text to speech to make an MP3 (optional: skipped if out of credits or the call fails)
-- Sends the digest through SES to my personal email, with the MP3 attached if there is one
-- Saves the digest (.md, plus .mp3 if there is one) to the S3 bucket in month folders, e.g. `digests/2026/12-december/`, and updates the monthly index (`index/2026-12.json`)
+- **Amazon Nova 2 Lite** (on Bedrock) picks the best story for each of 4 categories: important developments, emerging opportunities, changes in the industry, and research and innovation. That's 4 stories a day, about 120 a month
+- A second Nova call writes a 2-3 sentence summary of each chosen story. It only sees those 4 stories, so a summary can't describe the wrong article
+- Recent stories come first. If a category has nothing new worth reading, it uses an older story I haven't been sent yet, labelled with its original date
+- Research papers from arXiv are labelled "Research preprint", since they may not be peer reviewed yet
+- ElevenLabs turns the summaries (without links) into an MP3. This is optional: if it fails or runs out of credits, the email goes out without audio
+- SES emails me the digest from my own domain: the stories grouped by category, each with its summary and article link, with the MP3 attached
+- The links are added to `state/seen.json` straight after the email, so a failed save can't send the same stories twice
+- The digest (summaries and links, as a `.md` file) is saved to S3 in month folders, such as `digests/2026/12-december/2026-12-17.md`
 - S3 lifecycle moves each digest to Glacier Instant Retrieval after 30 days
-- Lambda shuts down
-- Logs stream to CloudWatch during the run, and an alarm emails me through SNS if a run fails
+- Logs go to CloudWatch, and an alarm shows in the CloudWatch console if a run fails
 
 ### Build plan
-1. Build it by hand in the AWS Console first, to learn each step and how the services connect.
-2. Then write the same setup in Terraform and deploy it with GitHub Actions.
+1. ~~Build it in Terraform and deploy it from my laptop.~~ Done
+2. Deploy it with GitHub Actions.
+3. Email me through SNS when the CloudWatch alarm goes off.
 
 # Tools
 
 | Tool | What it's for |
 |---|---|
 | **EventBridge Scheduler** | The alarm clock: starts the Lambda once a day at my time, in my time zone. |
-| **AWS Lambda** | The worker: runs the Python code for each run, then shuts down, so I only pay while it runs. |
+| **AWS Lambda** | The worker: runs the Python code, then shuts down, so I only pay while it runs. |
 | **RSS feeds** | Free news sources that list each site's latest articles in a format code can read. |
-| **Amazon Bedrock (Claude Haiku 5.5)** | Sorts each article into the 3 topics, picks the important ones, writes the short summaries and the audio script. Called with the Lambda's IAM role, so no API key is needed. |
-| **ElevenLabs** | Optional text to speech that turns the audio script into an MP3. |
-| **SSM Parameter Store** | Keeps the ElevenLabs API key encrypted, so it never appears in the code or repo. |
-| **Amazon SES** | Sends the finished HTML digest to my personal email. |
+| **Amazon Bedrock (Nova 2 Lite)** | Picks the best story for each category and writes the short summaries. |
+| **ElevenLabs** | Optional text to speech that turns the summaries into an MP3, attached to the email. |
+| **SSM Parameter Store** | Keeps the ElevenLabs API key encrypted, so it never appears in the code, repo or Terraform state. |
+| **Amazon SES** | Sends the digest. My domain is verified with DKIM, so the email passes the receiving server's checks. |
+| **Route 53** | Hosts my domain's DNS. Terraform adds the DKIM records that SES needs. |
 | **Amazon S3** | Stores every digest in year/month folders, plus the list of links already sent. |
 | **S3 Glacier** | Cheap archive tier that each digest moves to after 30 days. |
-| **CloudWatch** | Collects Lambda's logs and raises an alarm when a run fails. |
-| **SNS** | Emails me when that CloudWatch alarm goes off. |
-| **IAM** | Gives each service only the permissions it needs (e.g. Lambda can touch only its own bucket). |
+| **CloudWatch** | Collects the Lambda's logs and raises an alarm when a run fails. |
+| **IAM** | Gives each service only the permissions it needs (e.g. the Lambda can touch only its own bucket). |
 | **Terraform** | Builds all the AWS resources from code, so I can rebuild or tear everything down with one command. |
-| **GitHub Actions** | Runs tests and `terraform plan` on every pull request, and deploys when I merge to main. |
-| **Python** | The language for the Lambda code (`feedparser` for RSS, `boto3` for AWS, including Bedrock for Claude). |
+| **Python** | The Lambda code (`feedparser` for RSS, `boto3` for AWS, `elevenlabs` for audio). |
 
-# Cost Estimation
-This should cost about **$0.10–0.20/month** in total. Almost all of the cost is the AI API. The AWS parts come to a few cents a month because the usage is so small and mostly within the free tier.
+# Project layout
 
-Estimates assume us-east-1, 30 runs a month, and list prices at the time of writing. Check them with the [AWS Pricing Calculator](https://calculator.aws/).
+| Path | What's in it |
+|---|---|
+| `lambda/main.py` | The Lambda code: one function per step |
+| `lambda/feeds.yaml` | The RSS feeds and the category each one usually covers |
+| `lambda/requirements.txt` | The libraries packaged with the Lambda |
+| `build.sh` | Packages the code and its libraries for Lambda |
+| `terraform/` | All the AWS resources |
 
-### AWS (per month)
+# How to Set Up the Project Yourself
 
-| Service | Usage | Free tier | Cost |
-|---|---|---|---|
-| Lambda | 30 runs × ~60s × 512 MB ≈ 900 GB-seconds | 400,000 GB-seconds, every month | $0 |
-| EventBridge Scheduler | 30 triggers | 14 million, every month | $0 |
-| SSM Parameter Store | 1 standard SecureString, ~30 reads | Standard parameters are free; uses the AWS-managed KMS key | $0 |
-| SES | ~30 emails | $0.10 per 1,000 after the 12-month free tier | ~$0.003 |
-| S3 Standard | ~60 small files, a few MB | – | < $0.01 |
-| S3 Glacier | Lifecycle transitions plus tiny storage | – | < $0.01 |
-| CloudWatch Logs + 1 alarm | A few MB of logs | 5 GB of logs and 10 alarms free | $0 |
-| SNS | Only sends when a run fails | 1,000 emails free | $0 |
-| **AWS total** | | | **~$0.01–0.05** |
+You need an AWS account, a domain hosted in Route 53, access to Amazon Nova 2 Lite in Bedrock, and an ElevenLabs API key.
 
+**1. Install the tools for running it locally**
+
+```bash
+python3 -m venv path/to/venv
+source path/to/venv/bin/activate
+python3 -m pip install -r lambda/requirements.txt boto3 python-dotenv
+```
+
+**2. Add your settings**
+
+Create `.env` in the project folder:
+
+```
+ELEVENLABS_API_KEY=your-key
+```
+
+Create `terraform/terraform.tfvars`:
+
+```hcl
+my_email      = "you@example.com"
+sender_domain = "yourdomain.com"
+```
+
+Both files are in `.gitignore`, so they never reach GitHub.
+
+**3. Try it on your laptop**
+
+```bash
+aws login
+python lambda/main.py
+```
+
+On a laptop, it doesn't send email. It saves the email preview, MP3 and digest in `output/` instead.
+
+**4. Deploy**
+
+```bash
+./build.sh
+cd terraform
+terraform init
+source ../.env
+export TF_VAR_elevenlabs_api_key="$ELEVENLABS_API_KEY"
+terraform apply
+```
+
+Click the verification link AWS emails you. New SES accounts can only send to verified addresses.
+
+**5. Send a test digest**
+
+```bash
+aws lambda invoke --function-name newspro-digest --region us-east-1 --cli-read-timeout 300 /dev/stdout
+```
+
+Check your spam folder the first time, and mark the email as "Not spam".
+
+**6. Turn on the daily run**
+
+Set `schedule_enabled = true` in `terraform/terraform.tfvars`, then run `terraform apply` again.
+
+After changing `main.py`, `feeds.yaml` or `requirements.txt`, run `./build.sh` before `terraform apply`, or the old code gets deployed.

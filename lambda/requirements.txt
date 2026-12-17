@@ -1,0 +1,5 @@
+# Libraries packaged with the Lambda. boto3 is left out because AWS already provides it.
+elevenlabs==2.85.0
+feedparser==6.0.14
+PyYAML==6.0.5
+requests==2.34.2

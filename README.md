@@ -78,7 +78,7 @@ A real run, from the Lambda starting to the email arriving with its audio:
 | **S3 Glacier** | Cheap archive tier that each digest moves to after 30 days. |
 | **CloudWatch** | Collects the Lambda's logs and raises an alarm when a run fails. |
 | **IAM** | Gives each service only the permissions it needs (e.g. the Lambda can touch only its own bucket). |
-| **Terraform** | Builds all the AWS resources from code, so I can rebuild or tear everything down with one command. |
+| **Terraform** | Builds all the AWS resources from code, so I can rebuild or tear everything down with one command. Its state is kept in a private, versioned, encrypted S3 bucket. |
 | **Python** | The Lambda code (`feedparser` for RSS, `boto3` for AWS, `elevenlabs` for audio). |
 
 # Project layout
@@ -130,6 +130,17 @@ python lambda/main.py
 On a laptop, it doesn't send email. It saves the email preview, MP3 and digest in `output/` instead.
 
 **4. Deploy**
+
+Terraform keeps its state in a private S3 bucket, set in `terraform/versions.tf`. Create your own once, and put its name in that file:
+
+```bash
+BUCKET=yourproject-tfstate-$(aws sts get-caller-identity --query Account --output text)
+aws s3api create-bucket --bucket $BUCKET --region us-east-1
+aws s3api put-bucket-versioning --bucket $BUCKET --versioning-configuration Status=Enabled
+aws s3api put-public-access-block --bucket $BUCKET --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+```
+
+Then:
 
 ```bash
 ./build.sh

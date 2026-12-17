@@ -42,7 +42,8 @@ An automated AI pipeline that emails me a daily digest of cloud security news.
 - EventBridge Scheduler starts the Lambda every day at 07:00 Europe/London time
 - Fetches the 10 newest stories from each RSS feed in `lambda/feeds.yaml`. A feed that fails is skipped, so the rest still run
 - Filters out stories already sent (tracked in `state/seen.json` in S3)
-- **Amazon Nova 2 Lite** (on Bedrock) picks the best story for each of 4 categories: important developments, emerging opportunities, changes in the industry, and research and innovation. That's 4 stories a day, about 120 a month
+- **Amazon Nova 2 Lite** (on Bedrock) picks the best story for each of 4 categories: important developments, emerging opportunities, changes in the industry, and research and innovation
+- Emerging opportunities means funded opportunities in cloud: fully funded fellowships, calls for papers or speakers, and conference travel grants. They're rare, so this section only appears when there's a real one, and most days have 3 stories
 - A second Nova call writes a 2-3 sentence summary of each chosen story. It only sees those 4 stories, so a summary can't describe the wrong article
 - Recent stories come first. If a category has nothing new worth reading, it uses an older story I haven't been sent yet, labelled with its original date
 - Research papers from arXiv are labelled "Research preprint", since they may not be peer reviewed yet
@@ -52,6 +53,14 @@ An automated AI pipeline that emails me a daily digest of cloud security news.
 - The digest (summaries and links, as a `.md` file) is saved to S3 in month folders, such as `digests/2026/12-december/2026-12-17.md`
 - S3 lifecycle moves each digest to Glacier Instant Retrieval after 30 days
 - Logs go to CloudWatch, and an alarm shows in the CloudWatch console if a run fails
+
+# Example output
+
+A real run, from the Lambda starting to the email arriving with its audio:
+
+VIDEO_LINK_HERE
+
+[Read the digest from this run](docs/example/digest-2026-12-17.md) as text, as it's saved to S3.
 
 # Tools
 
@@ -146,3 +155,21 @@ Check your spam folder the first time, and mark the email as "Not spam".
 Set `schedule_enabled = true` in `terraform/terraform.tfvars`, then run `terraform apply` again.
 
 After changing `main.py`, `feeds.yaml` or `requirements.txt`, run `./build.sh` before `terraform apply`, or the old code gets deployed.
+
+# Adding a feed
+
+Add a line to `lambda/feeds.yaml`, under the category it mostly covers:
+
+```yaml
+  - {name: Example Blog, url: "https://example.com/feed/", hint: developments}
+```
+
+`hint` is one of `developments`, `industry`, `opportunities` or `research`. It's only a suggestion: Nova still judges each story by its content. Then deploy:
+
+```bash
+./build.sh
+cd terraform
+source ../.env
+export TF_VAR_elevenlabs_api_key="$ELEVENLABS_API_KEY"
+terraform apply
+```

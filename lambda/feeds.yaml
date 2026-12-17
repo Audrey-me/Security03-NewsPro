@@ -24,8 +24,7 @@ feeds:
 
   # Emerging opportunities
   - {name: CNCF, url: "https://www.cncf.io/feed/", hint: opportunities}
-  - {name: AWS Training & Certification, url: "https://aws.amazon.com/blogs/training-and-certification/feed/", hint: opportunities}
-  - {name: Google Cloud Training, url: "https://cloudblog.withgoogle.com/topics/training-certifications/rss/", hint: opportunities}
+  - {name: Linux Foundation, url: "https://www.linuxfoundation.org/blog/rss.xml", hint: opportunities}
 
   # Research and innovation
   - {name: arXiv Cloud Security, url: "https://export.arxiv.org/api/query?search_query=cat:cs.CR+AND+abs:%22cloud%22&sortBy=submittedDate&sortOrder=descending&max_results=30", hint: research}

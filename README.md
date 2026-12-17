@@ -53,11 +53,6 @@ An automated AI pipeline that emails me a daily digest of cloud security news.
 - S3 lifecycle moves each digest to Glacier Instant Retrieval after 30 days
 - Logs go to CloudWatch, and an alarm shows in the CloudWatch console if a run fails
 
-### Build plan
-1. ~~Build it in Terraform and deploy it from my laptop.~~ Done
-2. Deploy it with GitHub Actions.
-3. Email me through SNS when the CloudWatch alarm goes off.
-
 # Tools
 
 | Tool | What it's for |

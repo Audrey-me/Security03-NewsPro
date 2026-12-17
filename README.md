@@ -59,6 +59,7 @@ An automated AI pipeline that emails me a daily digest of cloud security news.
 A real run, from the Lambda starting to the email arriving with its audio:
 
 [example.webm](https://github.com/user-attachments/assets/b6d0bac0-7e14-4e8b-afd1-a574577dbbd6)
+
 [Read the digest from this run](docs/example/digest-2026-12-17.md) as text, as it's saved to S3.
 
 # Tools
